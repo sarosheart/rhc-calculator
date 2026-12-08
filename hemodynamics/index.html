@@ -1202,11 +1202,11 @@ function generatePA(beat, p) {
     return p.PASP - t * (p.PASP - paNotchLevel(p));
   } else if (beat < nEnd) {
     return paNotchLevel(p) + (p.notchAmp || 2) * Math.sin(((beat - nStart) / (nEnd - nStart)) * Math.PI);
-  } else if (beat < 0.85) {
-    const t = (beat - nEnd) / (0.85 - nEnd);
-    return (paNotchLevel(p) - p.PADP) * Math.exp(-(p.decayRate || 2.0) * t) + p.PADP;
   }
-  return p.PADP;
+  // Diastole runs from the notch to the next upstroke at beat 0 and lands exactly on PADP there; it used to stop at
+  // 0.85, drop 0.8 mmHg to PADP and sit flat — the aortic trace's end-diastolic step, on the pulmonary side.
+  const k = p.decayRate || 2.0, ek = Math.exp(-k);
+  return p.PADP + (paNotchLevel(p) - p.PADP) * (Math.exp(-k * (beat - nEnd) / (1 - nEnd)) - ek) / (1 - ek);
 }
 
 function generatePCWP(beat, p) {
@@ -1249,6 +1249,19 @@ function generateLV(beat, p) {
   const upEnd1 = Math.min(AO_UPEND, uEnd + (peakT - uEnd) * 0.43);
   const ejectPre = avOpen + (p.LVSP - avOpen) * 0.85;
 
+  // Aortic stenosis (p.dome 0..1, interpolated with severity; 0 everywhere else): through ejection the LV is one
+  // rounded dome — a fast rise that slows into a late peak, then a fall that MEETS the aorta at valve closure
+  // (p.avClose = the paired aortic notch pressure). The plain shape below jumped to 85 % of its pulse by 0.08, held
+  // a near-plateau to the peak, and was still 85 mmHg above the aorta at the notch in severe AS, where the valve is
+  // shut — an impossible gradient.
+  const dome = p.dome || 0;
+  if (dome > 0 && beat >= uEnd && beat < ejectEnd) {
+    const close = p.avClose != null ? p.avClose : p.LVSP * 0.85;
+    const domed = beat < peakT
+      ? avOpen + (p.LVSP - avOpen) * (1 - Math.pow(1 - (beat - uEnd) / (peakT - uEnd), 2.2))
+      : p.LVSP - (p.LVSP - close) * (1 - Math.cos(Math.PI / 2 * (beat - peakT) / (ejectEnd - peakT)));
+    return dome * domed + (1 - dome) * generateLV(beat, { ...p, dome: 0 });
+  }
   if (beat < uEnd) {
     // Isovolumic contraction — rises to valve-opening pressure, NOT to peak systolic
     const t = beat / uEnd;
@@ -1268,9 +1281,10 @@ function generateLV(beat, p) {
     const t = (beat - peakT) / (ejectEnd - peakT);
     return p.LVSP - t * ejectDrop;
   } else if (beat < ivrEnd) {
-    // Isovolumic relaxation — rapid curved descent
+    // Isovolumic relaxation — rapid curved descent, from wherever ejection ended (the AS dome ends at the notch)
     const t = (beat - ejectEnd) / (ivrEnd - ejectEnd);
-    const startP = p.LVSP - ejectDrop;
+    const plainEnd = p.LVSP - ejectDrop, dome = p.dome || 0;
+    const startP = dome > 0 ? dome * (p.avClose != null ? p.avClose : plainEnd) + (1 - dome) * plainEnd : plainEnd;
     const diaMin = p.diaMin || 1;
     // Exponential-like rapid drop
     return startP - (startP - diaMin) * (1 - Math.pow(1 - t, 2.5));
@@ -1314,13 +1328,29 @@ function generateAo(beat, p) {
   const peakT = p.peakTime || 0.12;
   const nStart = AV_CLOSE;        // the dicrotic notch IS aortic valve closure
   const nEnd = nStart + 0.06;
-
+  // Diastole: one exponential from the end of the notch to the NEXT valve opening, scaled to land exactly on DBP
+  // there. It used to run to 0.92 of the beat and then jump to DBP and sit flat until the upstroke — a step of
+  // 0.9-2 mmHg at 0.92 on every aortic trace, right where end-diastolic pressure is read.
+  const k = p.decayRate || 2.5, ek = Math.exp(-k);
+  const diastole = (b) => p.DBP + (notchLevel(p) - p.DBP) * (Math.exp(-k * (b - nEnd) / (1 + avOpenT - nEnd)) - ek) / (1 - ek);
   if (beat < avOpenT) {
-    // Isovolumic contraction: the aortic valve has not opened yet, so aortic pressure sits at
-    // its diastolic nadir. It used to start climbing at beat 0, which put aortic pressure
-    // above LV pressure with the valve shut.
-    return p.DBP;
-  } else if (beat < uEnd) {
+    // Isovolumic contraction: the aortic valve has not opened yet, so aortic pressure is still falling to its
+    // diastolic nadir, which it reaches as the valve opens. It used to start climbing at beat 0, which put aortic
+    // pressure above LV pressure with the valve shut.
+    return diastole(beat + 1);
+  }
+  // Aortic stenosis (p.tardus 0..1, interpolated with severity; 0 everywhere else): parvus et tardus — a slow
+  // rise from valve opening to a late, rounded peak, then an equally rounded fall to the notch. The plain upstroke
+  // below reaches 85 % of the pulse by 0.08 of the beat whatever the severity (10-90 % in 60 ms in severe AS):
+  // a brisk upstroke under the lesson's own "slow upstroke" pearl.
+  const tardus = p.tardus || 0;
+  if (tardus > 0 && beat < nStart) {
+    const slow = beat < peakT
+      ? p.DBP + (p.SBP - p.DBP) * Math.pow(Math.sin(Math.PI / 2 * (beat - avOpenT) / (peakT - avOpenT)), 1.5)
+      : p.SBP - (p.SBP - notchLevel(p)) * (1 - Math.cos(Math.PI / 2 * (beat - peakT) / (nStart - peakT)));
+    return tardus * slow + (1 - tardus) * generateAo(beat, { ...p, tardus: 0 });
+  }
+  if (beat < uEnd) {
     const t = (beat - avOpenT) / (uEnd - avOpenT);
     const rate = p.upRate || 1;
     return p.DBP + Math.pow(t, 1 / rate) * (p.SBP - p.DBP) * 0.85;
@@ -1335,11 +1365,8 @@ function generateAo(beat, p) {
   } else if (beat < nEnd) {
     const nd = p.notchDepth != null ? p.notchDepth : 4;
     return notchLevel(p) + nd * Math.sin(((beat - nStart) / (nEnd - nStart)) * Math.PI);
-  } else if (beat < 0.92) {
-    const t = (beat - nEnd) / (0.92 - nEnd);
-    return (notchLevel(p) - p.DBP) * Math.exp(-(p.decayRate || 2.5) * t) + p.DBP;
   }
-  return p.DBP;
+  return diastole(beat);
 }
 
 // Spike-and-dome aortic waveform for HOCM
@@ -1481,8 +1508,8 @@ const NORMAL_PARAMS = {
   // Without it the AS LV jumped straight to peakTime 0.16 and the AR LV to 0.11 at severity 0
   // while their paired aortic traces were still peaking at 0.12 — which is what left a
   // 3.0 mmHg (AS) and 0.9 mmHg (AR) aorta-over-LV crossing with the valve open.
-  lv: { LVSP: 120, LVEDP: 10, aAmp: 3, upRate: 1, diaMin: 2, avOpen: 80, peakTime: 0.12 },
-  ao: { SBP: 120, DBP: 80, upRate: 1, peakTime: 0.12, notchDepth: 4, decayRate: 2.5 }
+  lv: { LVSP: 120, LVEDP: 10, aAmp: 3, upRate: 1, diaMin: 2, avOpen: 80, peakTime: 0.12, dome: 0 },
+  ao: { SBP: 120, DBP: 80, upRate: 1, peakTime: 0.12, notchDepth: 4, decayRate: 2.5, tardus: 0 }
 };
 
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -1497,15 +1524,17 @@ function lerpObj(a, b, t) {
 }
 
 // AS severity presets
-const AS_MILD =   { SBP: 130, DBP: 78, upRate: 0.7, peakTime: 0.16, notchDepth: 3, decayRate: 2.5 };
-const AS_MOD =    { SBP: 115, DBP: 76, upRate: 0.45, peakTime: 0.20, notchDepth: 1.5, decayRate: 2.5 };
-const AS_SEVERE = { SBP: 100, DBP: 74, upRate: 0.28, peakTime: 0.25, notchDepth: 0.5, decayRate: 2.5 };
+// tardus: how far the aortic upstroke has become parvus et tardus (generateAo); dome: how far the LV has become one
+// rounded dome that meets the aorta at the notch (generateLV). Both 0 in NORMAL_PARAMS so severity blends them in.
+const AS_MILD =   { SBP: 130, DBP: 78, upRate: 0.7, peakTime: 0.16, notchDepth: 3, decayRate: 2.5, tardus: 0.4 };
+const AS_MOD =    { SBP: 115, DBP: 76, upRate: 0.45, peakTime: 0.20, notchDepth: 1.5, decayRate: 2.5, tardus: 0.75 };
+const AS_SEVERE = { SBP: 100, DBP: 74, upRate: 0.28, peakTime: 0.25, notchDepth: 0.5, decayRate: 2.5, tardus: 1 };
 // avOpen tracks the paired aortic DBP, and peakTime tracks the paired aortic peakTime: the AS
 // lesson prints "late systolic peak (more severe = later peak)" and the LV used to peak at 0.12
 // while its own aortic trace peaked at 0.25.
-const AS_LV_MILD =   { LVSP: 140, LVEDP: 12, aAmp: 3, upRate: 1, diaMin: 2, avOpen: 78, peakTime: 0.16 };
-const AS_LV_MOD =    { LVSP: 165, LVEDP: 15, aAmp: 4, upRate: 1, diaMin: 2, avOpen: 76, peakTime: 0.20 };
-const AS_LV_SEVERE = { LVSP: 200, LVEDP: 20, aAmp: 5, upRate: 1, diaMin: 3, avOpen: 74, peakTime: 0.25 };
+const AS_LV_MILD =   { LVSP: 140, LVEDP: 12, aAmp: 3, upRate: 1, diaMin: 2, avOpen: 78, peakTime: 0.16, dome: 0.4 };
+const AS_LV_MOD =    { LVSP: 165, LVEDP: 15, aAmp: 4, upRate: 1, diaMin: 2, avOpen: 76, peakTime: 0.20, dome: 0.75 };
+const AS_LV_SEVERE = { LVSP: 200, LVEDP: 20, aAmp: 5, upRate: 1, diaMin: 3, avOpen: 74, peakTime: 0.25, dome: 1 };
 
 // MS severity presets
 const MS_MILD_PCWP =   { mean: 12, aAmp: 6, vAmp: 7, xDepth: 3, yDepth: 3, yWidthVal: 0.06 };
@@ -1560,6 +1589,7 @@ function getASParams() {
     ao = lerpObj(AS_MOD, AS_SEVERE, s);
     lv = lerpObj(AS_LV_MOD, AS_LV_SEVERE, s);
   }
+  lv.avClose = notchLevel(ao);   // LV and aorta meet at valve closure (generateLV's AS dome)
   return { ao, lv };
 }
 
