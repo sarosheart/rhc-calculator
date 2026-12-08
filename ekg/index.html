@@ -372,9 +372,27 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
 
 /* ===== RESPONSIVE ===== */
 @media (max-width: 900px) {
+  /* PHONE / NARROW (2026-12-05). The controls used to sit in a 40vh box that scrolled on its own (a phone showed 263 of
+     its 1,156 px) and the paper scrolled sideways inside its own box to reach V1-V6. Now the sections are part of the
+     page in the order a reader uses them — vessel, phase, the tracing, what it means, then the special patterns and
+     the parameters (placePanels() moves them in the DOM, so tab and screen-reader order match the screen) — and the
+     paper is drawn 6 x 2 (limb leads | V1-V6) to the screen's width at life size (resizeCanvas, PHONE_LAYOUT). */
   .main-container { flex-direction: column; height: auto; overflow: visible; }
-  .panel-left { width: 100%; min-width: auto; max-height: 40vh; border-right: none; border-bottom: 1px solid var(--border); }
-  .panel-right { min-height: 60vh; }
+  .panel-left { display: contents; }
+  .panel-left > .section { background: var(--panel-left-bg); }
+  .panel-right { min-height: 0; }
+  .ekg-paper { flex: none; overflow: visible; }
+  /* over the paper it covered V1; above it, it reads as the tracing's caption */
+  .state-badge { position: static; max-width: none; margin: 0 0 8px; }
+  /* the vessel list as one row per artery with short names (LAD: Prox Mid Distal D1 D2), so the tracing starts on the
+     first screen and a tap shows its effect; each button keeps its full name for screen readers (aria-label) */
+  #vesselTabList .vessel-grid { display: grid; grid-template-columns: 36px repeat(5, minmax(0, 1fr)); gap: 5px; align-items: center; }
+  #vesselTabList .vessel-group-label { grid-column: 1; margin: 0; font-size: 0; }
+  #vesselTabList .vessel-group-label::after { content: attr(data-short); font-size: 10px; }
+  #vesselTabList .vessel-btn { font-size: 0; padding: 9px 2px; text-align: center; }
+  #vesselTabList .vessel-btn::after { content: attr(data-short); font-size: 12px; }
+  #secPatterns .vessel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 6px; }
+  #secPatterns .vessel-btn { padding: 8px 10px; }
 }
 
 /* ═══ MOBILE NAV — horizontally scrollable tab bar (7 tabs need to fit on phone) ═══ */
@@ -430,7 +448,7 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
   <div class="panel-left">
 
     <!-- Vessel Selection -->
-    <div class="section">
+    <div class="section" id="secVessel">
       <div class="section-head collapsible" onclick="toggleSection(this)">Select Vessel to Occlude</div>
       <div class="section-body">
         <div class="vessel-tabs">
@@ -439,28 +457,28 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
         </div>
         <div class="vessel-tab-content active" id="vesselTabList">
           <div class="vessel-grid">
-            <div class="vessel-group-label">Left Main</div>
-            <button class="vessel-btn" data-vessel="lm">Left Main (LM)</button>
+            <div class="vessel-group-label" data-short="LM">Left Main</div>
+            <button class="vessel-btn" data-vessel="lm" data-short="LM" aria-label="Left Main (LM)">Left Main (LM)</button>
 
-            <div class="vessel-group-label">LAD Territory</div>
-            <button class="vessel-btn" data-vessel="plad">Proximal LAD</button>
-            <button class="vessel-btn" data-vessel="mlad">Mid LAD</button>
-            <button class="vessel-btn" data-vessel="dlad">Distal LAD (wrap-around)</button>
-            <button class="vessel-btn" data-vessel="d1">First Diagonal (D1)</button>
-            <button class="vessel-btn" data-vessel="d2">Second Diagonal (D2)</button>
+            <div class="vessel-group-label" data-short="LAD">LAD Territory</div>
+            <button class="vessel-btn" data-vessel="plad" data-short="Prox" aria-label="Proximal LAD">Proximal LAD</button>
+            <button class="vessel-btn" data-vessel="mlad" data-short="Mid" aria-label="Mid LAD">Mid LAD</button>
+            <button class="vessel-btn" data-vessel="dlad" data-short="Distal" aria-label="Distal LAD (wrap-around)">Distal LAD (wrap-around)</button>
+            <button class="vessel-btn" data-vessel="d1" data-short="D1" aria-label="First Diagonal (D1)">First Diagonal (D1)</button>
+            <button class="vessel-btn" data-vessel="d2" data-short="D2" aria-label="Second Diagonal (D2)">Second Diagonal (D2)</button>
 
-            <div class="vessel-group-label">LCx Territory</div>
-            <button class="vessel-btn" data-vessel="plcx">Proximal LCx</button>
-            <button class="vessel-btn" data-vessel="dlcx">Distal LCx</button>
-            <button class="vessel-btn" data-vessel="om1">First Obtuse Marginal (OM1)</button>
-            <button class="vessel-btn" data-vessel="om2">Second Obtuse Marginal (OM2)</button>
+            <div class="vessel-group-label" data-short="LCx">LCx Territory</div>
+            <button class="vessel-btn" data-vessel="plcx" data-short="Prox" aria-label="Proximal LCx">Proximal LCx</button>
+            <button class="vessel-btn" data-vessel="dlcx" data-short="Distal" aria-label="Distal LCx">Distal LCx</button>
+            <button class="vessel-btn" data-vessel="om1" data-short="OM1" aria-label="First Obtuse Marginal (OM1)">First Obtuse Marginal (OM1)</button>
+            <button class="vessel-btn" data-vessel="om2" data-short="OM2" aria-label="Second Obtuse Marginal (OM2)">Second Obtuse Marginal (OM2)</button>
 
-            <div class="vessel-group-label">RCA Territory</div>
-            <button class="vessel-btn" data-vessel="prca">Proximal RCA</button>
-            <button class="vessel-btn" data-vessel="mrca">Mid RCA</button>
-            <button class="vessel-btn" data-vessel="drca">Distal RCA</button>
-            <button class="vessel-btn" data-vessel="pda">PDA</button>
-            <button class="vessel-btn" data-vessel="plv">PLV</button>
+            <div class="vessel-group-label" data-short="RCA">RCA Territory</div>
+            <button class="vessel-btn" data-vessel="prca" data-short="Prox" aria-label="Proximal RCA">Proximal RCA</button>
+            <button class="vessel-btn" data-vessel="mrca" data-short="Mid" aria-label="Mid RCA">Mid RCA</button>
+            <button class="vessel-btn" data-vessel="drca" data-short="Distal" aria-label="Distal RCA">Distal RCA</button>
+            <button class="vessel-btn" data-vessel="pda" data-short="PDA" aria-label="PDA">PDA</button>
+            <button class="vessel-btn" data-vessel="plv" data-short="PLV" aria-label="PLV">PLV</button>
           </div>
         </div>
         <div class="vessel-tab-content" id="vesselTabAnatomy">
@@ -473,7 +491,7 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
     </div>
 
     <!-- Phase -->
-    <div class="section">
+    <div class="section" id="secPhase">
       <div class="section-head collapsible" onclick="toggleSection(this)">MI Phase (Timeline)</div>
       <div class="section-body">
         <div class="phase-selector">
@@ -487,7 +505,7 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
     </div>
 
     <!-- Special Patterns -->
-    <div class="section">
+    <div class="section" id="secPatterns">
       <div class="section-head collapsible" onclick="toggleSection(this)">Special Patterns</div>
       <div class="section-body">
         <div class="vessel-grid">
@@ -502,7 +520,7 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
     </div>
 
     <!-- Controls -->
-    <div class="section">
+    <div class="section" id="secParams">
       <div class="section-head collapsible" onclick="toggleSection(this)">Parameters</div>
       <div class="section-body">
         <div class="control-row">
@@ -522,7 +540,7 @@ body.dark .vessel-tab.active { color: #64b5f6; border-bottom-color: #64b5f6; }
     </div>
 
     <!-- Clinical Info -->
-    <div class="section">
+    <div class="section" id="secInfo">
       <div class="section-head collapsible" onclick="toggleSection(this)">Clinical Information</div>
       <div class="section-body">
         <div class="info-panel" id="clinicalInfo">
@@ -635,6 +653,10 @@ body.dark .seo-section .seo-related strong { color: var(--text-hi, #e8ecf2); }
 
     <h3>Who this tool is for</h3>
     <p>Built for cardiology fellows, internal medicine and emergency medicine residents, medical students preparing for boards, and any clinician reviewing high-yield ECG patterns. It is an educational visualization, not a diagnostic device — always correlate with clinical presentation, troponin, and imaging.</p>
+    <!-- <shared:cqf-link v1> -->
+<!-- GENERATED FROM shared/cqf-link.json BY scripts/sync-shared.mjs — DO NOT EDIT HERE. -->
+<p class="cqf-link" style="margin-top:1em">A board-style question on this topic, from our friends at CardioQFlow: <a href="https://cardioqflow.com/questions/wellens-syndrome/" style="color:inherit;text-decoration:underline">Wellens syndrome</a>.</p>
+<!-- </shared:cqf-link> -->
 
     <div class="seo-related">
       <strong>Related tools:</strong>
@@ -724,6 +746,12 @@ body.dark .seo-section .seo-related strong { color: var(--text-hi, #e8ecf2); }
 
 // ===== CONSTANTS =====
 const LEADS = ['I','II','III','aVR','aVL','aVF','V1','V2','V3','V4','V5','V6'];
+// Phones (the page's 900 px column layout): the standard 6 x 2 format, limb leads left and precordial right, so all
+// twelve leads fit the screen's width at life size instead of a 4 x 3 sheet that scrolled sideways for V1-V6.
+const PHONE_LAYOUT = [['I', 'V1'], ['II', 'V2'], ['III', 'V3'], ['aVR', 'V4'], ['aVL', 'V5'], ['aVF', 'V6']];
+const NARROW = window.matchMedia('(max-width: 900px)');
+const RHYTHM_MM_PHONE = 32;   // the lead II strip under the 6 x 2 sheet (4 x 3 gives it 22 % of the paper, ~32 mm)
+let paperLayout = { grid: null, rows: 3, cols: 4, pxPerMm: 0 };   // set by resizeCanvas, read by renderAllLeads
 const LEAD_LAYOUT = [
   ['I','aVR','V1','V4'],
   ['II','aVL','V2','V5'],
@@ -2028,6 +2056,21 @@ function resizeCanvas() {
   if (!ekgCanvas) return;
   const rect = ekgCanvas.parentElement.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
+  if (NARROW.matches && rect.width > 0) {
+    // 6 x 2 to the panel's width, at life size: each column shows what fits (about 2 s at 390 px, 4 s on an 820 px
+    // tablet). Scaling up to fill a wide panel made the paper 1.2-1.9x life size and up to 1,800 px tall.
+    const cssW = rect.width;
+    const cssPxPerMm = MIN_CSS_PX_PER_MM;
+    const cssH = (6 * MIN_ROW_MM + RHYTHM_MM_PHONE) * cssPxPerMm;
+    paperLayout = { grid: PHONE_LAYOUT, rows: 6, cols: 2, pxPerMm: cssPxPerMm };
+    ekgCanvas.style.width = cssW + 'px';
+    ekgCanvas.style.height = cssH + 'px';
+    ekgCanvas.width = Math.round(cssW * dpr);
+    ekgCanvas.height = Math.round(cssH * dpr);
+    ekgCanvas.dataset.layout = '6x2';
+    ekgCanvas.dataset.pxPerMm = cssPxPerMm.toFixed(3);
+    return;
+  }
   const cssW = Math.max(rect.width, PAPER_MIN_CSS_W);
   // The height floor is a function of the width, because the width is what sets pxPerMm.
   const cssPxPerMm = cssW / (4 * 62.5);
@@ -2037,6 +2080,9 @@ function resizeCanvas() {
   ekgCanvas.style.height = cssH + 'px';
   ekgCanvas.width = Math.round(cssW * dpr);
   ekgCanvas.height = Math.round(cssH * dpr);
+  paperLayout = { grid: LEAD_LAYOUT, rows: 3, cols: 4, pxPerMm: cssPxPerMm };
+  ekgCanvas.dataset.layout = '4x3';
+  ekgCanvas.dataset.pxPerMm = cssPxPerMm.toFixed(3);
 }
 
 // A canvas has no text equivalent, so the printout is described for screen readers here. It is
@@ -2083,14 +2129,16 @@ function renderAllLeads() {
   // 4 rows total: 3 lead rows + 1 rhythm strip
   // RHYTHM_ROW_FRACTION is shared with resizeCanvas, which sizes the paper from it; a local copy
   // here would let the height floor and the layout drift apart.
-  const leadRowsH = H * (1 - RHYTHM_ROW_FRACTION);
-  const rhythmH = H * RHYTHM_ROW_FRACTION;
-  const rowH = leadRowsH / 3;
-  const colW = W / 4;
+  const L = paperLayout.grid ? paperLayout : { grid: LEAD_LAYOUT, rows: 3, cols: 4 };
+  const phone = L.cols === 2;
+  // 4 x 3: the paper's height split as before. 6 x 2: six rows of MIN_ROW_MM at the scale resizeCanvas chose.
+  const pxPerMm = phone ? L.pxPerMm * dpr : (W / 4) / 62.5;   // 4 x 3: each column = 2.5 s = 62.5 mm, as before
+  const leadRowsH = phone ? 6 * MIN_ROW_MM * pxPerMm : H * (1 - RHYTHM_ROW_FRACTION);
+  const rhythmH = H - leadRowsH;
+  const rowH = leadRowsH / L.rows;
+  const colW = W / L.cols;
 
-  // Scale: compute pxPerMm to fit nicely
-  // Standard: 25mm/s paper speed. Each column = 2.5s = 62.5mm
-  const pxPerMm = colW / 62.5;
+  // Scale: 25 mm/s paper speed; 10 mm/mV
   const yScale = pxPerMm * 10; // 10mm = 1mV
   const pxPerSec = pxPerMm * 25;
   const beatDuration = 60 / state.hr;
@@ -2132,8 +2180,8 @@ function renderAllLeads() {
   ctx.strokeStyle = colors.separator;
   ctx.lineWidth = 1.5 * dpr;
   // Horizontal separators between lead rows
-  for (let r = 1; r <= 3; r++) {
-    const y = r < 3 ? r * rowH : leadRowsH;
+  for (let r = 1; r <= L.rows; r++) {
+    const y = r < L.rows ? r * rowH : leadRowsH;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(W, y);
@@ -2146,7 +2194,7 @@ function renderAllLeads() {
   ctx.stroke();
 
   // Vertical separators between columns (only in lead rows, not rhythm strip)
-  for (let c = 1; c < 4; c++) {
+  for (let c = 1; c < L.cols; c++) {
     const x = c * colW;
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -2248,11 +2296,11 @@ function renderAllLeads() {
     ctx.fillText(text, x0 + 4 * dpr, y0 + 14 * dpr);
   }
 
-  // ---- Draw 12 leads: 3 rows × 4 columns ----
+  // ---- Draw 12 leads: 3 rows × 4 columns (phone: 6 × 2) ----
   const calPad = pxPerMm * 5; // space for cal pulse
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 4; col++) {
-      const lead = LEAD_LAYOUT[row][col];
+  for (let row = 0; row < L.rows; row++) {
+    for (let col = 0; col < L.cols; col++) {
+      const lead = L.grid[row][col];
       const x0 = col * colW;
       const y0 = row * rowH;
       const affected = isLeadAffected(lead);
@@ -2543,8 +2591,22 @@ try {
   }
 } catch(e) { document.body.classList.add('dark'); }
 
+// Phones: the tracing and its clinical information move in among the controls (vessel, phase, tracing, information,
+// patterns, parameters), so the DOM order — tab and screen-reader order — is the order on screen; above 900 px they
+// go back to the laptop's two panels exactly as authored.
+function placePanels() {
+  const left = document.querySelector('.panel-left'), right = document.querySelector('.panel-right');
+  const phase = document.getElementById('secPhase'), info = document.getElementById('secInfo');
+  if (!left || !right || !phase || !info) return;
+  if (NARROW.matches) { if (right.parentElement !== left) { phase.after(right); right.after(info); } }
+  else if (right.parentElement === left) { left.after(right); left.appendChild(info); }
+}
+
 // ===== INIT =====
 function init() {
+  placePanels();
+  const relayout = () => { placePanels(); resizeCanvas(); renderAllLeads(); };
+  NARROW.addEventListener ? NARROW.addEventListener('change', relayout) : NARROW.addListener(relayout);
   initCanvases();
   initCoronaryTree();
   renderAllLeads();

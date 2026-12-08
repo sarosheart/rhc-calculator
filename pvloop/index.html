@@ -902,13 +902,36 @@
 
   /* RESPONSIVE */
   @media (max-width: 960px) {
-    .container { flex-direction: column; overflow-y: auto; }
-    .panel-left { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid var(--border); max-height: 45vh; }
-    .panel-right { min-height: 55vh; }
+    /* PHONE / NARROW (2026-12-05). The controls used to sit in a 45vh box that scrolled on its own above the loop:
+       a phone showed 216 of their 1,407 px, and 11 % of phone visitors ever picked a preset (39 % on a laptop).
+       Now the loop comes first and every control follows it in the page; on a screen tall enough (below) the loop
+       and its numbers stay pinned under the nav while the controls scroll past, so each tap shows its effect. */
+    .container { flex-direction: column; height: auto; overflow: visible; }
+    .panel-left { order: 2; width: 100%; min-width: unset; max-height: none; overflow: visible; border-right: none; border-bottom: 1px solid var(--border); }
+    .panel-right { order: 1; flex: none; min-height: 0; overflow: visible; }
+    .canvas-container { flex: none; height: clamp(190px, 32vh, 380px); height: clamp(190px, 32svh, 380px); margin: 6px 8px 0; }
     body { overflow: auto; height: auto; }
-    .indices-overlay { padding: 6px 8px; min-width: 110px; }
-    .idx-val { font-size: 11px; }
     .state-badge { left: 50px; max-width: 220px; font-size: 11px; }
+    /* The numbers leave the loop (they covered its right third) and become a strip under it — placeIndices() moves
+       the element there and back, so every id and update is unchanged. */
+    .indices-overlay.as-strip {
+      position: static; transform: none; min-width: 0; margin: 4px 8px 6px; padding: 3px 10px;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0 12px; line-height: 1.2;
+      box-shadow: none;
+    }
+    .indices-overlay.as-strip .idx-controls { display: none; }
+    .indices-overlay.as-strip .idx-row { min-width: 0; gap: 4px; padding: 0; }
+    .indices-overlay.as-strip .idx-row > span:last-child { white-space: nowrap; }
+    .indices-overlay.as-strip .idx-val { font-size: 12px; }
+    .indices-overlay.as-strip .idx-refusal { grid-column: 1 / -1; max-width: none; margin-top: 2px; }
+    /* the disease / drug / device line goes with them, above the strip, instead of over the top of the loop */
+    .state-badge.as-strip { position: static; max-width: none; margin: 4px 8px 0; padding: 3px 10px; font-size: 11px; line-height: 1.35; box-shadow: none; }
+  }
+  @media (max-width: 960px) and (min-height: 560px) {
+    .panel-right { position: sticky; top: 42px; z-index: 30; background: var(--light-bg); box-shadow: 0 8px 12px -10px rgba(0,0,0,0.55); }
+    /* a busy state (two lesions, a device, three drugs, a refusal) can grow the block past 60 % of the screen; then it
+       scrolls with the page instead (updatePin) */
+    .panel-right.no-pin { position: static; box-shadow: none; }
   }
 
   /* ═══ MOBILE NAV — horizontally scrollable tab bar (7 tabs need to fit on phone) ═══ */
@@ -2254,6 +2277,37 @@ function loopIndexFraction(loop, tFrac) {
 }
 
 // ---- RENDERING ----
+
+// Below 960 px the numbers are a strip under the loop instead of a card over its right third, and the disease / drug
+// line sits above them instead of over the top of the loop (see the CSS). Moving the elements keeps every id, update
+// and the refusal sentence exactly as they are on a laptop; on the way back they return in their original order.
+const NARROW = window.matchMedia('(max-width: 960px)');
+function placeIndices() {
+  const box = document.getElementById('indicesOverlay'), cont = document.getElementById('canvasContainer');
+  if (!box || !cont) return;
+  const badge = document.getElementById('stateBadge');
+  if (NARROW.matches) { if (box.parentElement === cont) { cont.after(box); if (badge) cont.after(badge); } }
+  else if (box.parentElement !== cont) { cont.appendChild(box); if (badge) cont.appendChild(badge); }
+  box.classList.toggle('as-strip', NARROW.matches);
+  if (badge) badge.classList.toggle('as-strip', NARROW.matches);
+  resizeCanvas();
+  updatePin();
+}
+// Pinned only while the block takes at most 62 % of the SMALL viewport (svh: Safari's bars showing), so collapsing the
+// bars while scrolling never flips it.
+let pinProbe = null;
+function updatePin() {
+  const pr = document.querySelector('.panel-right');
+  if (!pr) return;
+  if (!NARROW.matches) { pr.classList.remove('no-pin'); return; }
+  if (!pinProbe) {
+    pinProbe = document.createElement('div');
+    pinProbe.setAttribute('aria-hidden', 'true');
+    pinProbe.style.cssText = 'position:absolute;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:62vh;height:62svh';
+    document.body.appendChild(pinProbe);
+  }
+  pr.classList.toggle('no-pin', pr.getBoundingClientRect().height > pinProbe.offsetHeight);
+}
 
 function resizeCanvas() {
   const container = document.getElementById('canvasContainer');
@@ -3874,6 +3928,9 @@ function init() {
   initDrugButtons();
   initDiseaseButtons();
   initMCSButtons();
+  placeIndices();
+  NARROW.addEventListener ? NARROW.addEventListener('change', placeIndices) : NARROW.addListener(placeIndices);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(updatePin).observe(document.querySelector('.panel-right'));
   resizeCanvas();
 
   // Start animation — unless the user asked the OS for reduced motion, in which case the
@@ -3889,6 +3946,7 @@ function init() {
   window.addEventListener('resize', () => {
     dpr = window.devicePixelRatio || 1;
     resizeCanvas();
+    updatePin();
   });
 
   // Handle canvas hover for point info
@@ -3950,6 +4008,10 @@ document.addEventListener('DOMContentLoaded', init);
           <p>Five configurations layer onto any disease and drug combination, each as a flow or a volume rather than a hand-set effect. The intra-aortic balloon pump displaces 40 millilitres into the arterial compartment during diastole and withdraws it at the onset of systole, so diastolic augmentation and systolic unloading appear in the aortic pressure. Impella CP and Impella 5.0 are transvalvular pumps of 3.5 and 5 litres per minute whose flow falls as the pressure head rises; they draw from the ventricle in every phase, which is what triangularizes the loop and lowers wedge pressure, and on a failing ventricle the 5.0 may keep the aortic valve closed. VA-ECMO drains the venous reservoir at 4 litres per minute and returns it to the arteries, raising the afterload a failing ventricle must open the aortic valve against; bronchial return keeps filling that ventricle, so its end-diastolic pressure rises. That is the ECMO paradox, and here it emerges from the circuit rather than being asserted. ECPELLA adds an Impella to ECMO, draining the ventricle that ECMO would distend.</p>
           <h3>Comparing loops and worked cases</h3>
           <p>A ghost loop is stored automatically before the first drug, disease or device is chosen, so each new loop is drawn against its own baseline; snapshots can also be taken manually. Toggles hide the ESPVR, EDPVR and Ea lines, the phase labels and the animated tracing; the tracing takes 60/HR seconds per revolution and dwells in each phase for that phase's real share of the cycle, and it does not run for a visitor whose system asks for reduced motion. The phase-label toggle also carries markers for mitral and aortic valve opening and closing, and renames any limb no longer isovolumic. Three worked examples load full scenarios, one of them cardiogenic shock supported with an Impella CP and dobutamine.</p>
+          <!-- <shared:cqf-link v1> -->
+<!-- GENERATED FROM shared/cqf-link.json BY scripts/sync-shared.mjs — DO NOT EDIT HERE. -->
+<p class="cqf-link" style="margin-top:1em">A board-style question on this topic, from our friends at CardioQFlow: <a href="https://cardioqflow.com/questions/acute-aortic-regurgitation-hemodynamics/" style="color:inherit;text-decoration:underline">Acute aortic regurgitation on LV and aortic pressures</a>.</p>
+<!-- </shared:cqf-link> -->
         </div>
       </details>
 <script>

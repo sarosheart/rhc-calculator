@@ -1115,6 +1115,10 @@ body.dark .seo-content-body h3 { color: #e8ecf2; }
           <p>The strain module covers speckle tracking, the AHA 17-segment bull's-eye and its regional patterns: apical sparing in amyloidosis, reduced basal septal strain in hypertrophic cardiomyopathy, globally reduced strain in dilated cardiomyopathy, and LAD, RCA and LCx infarct territories. Normal global longitudinal strain is at or below &minus;18%. HCM and amyloidosis get their own modules; obstructive HCM is a peak LVOT gradient &ge; 30 mmHg at rest or with provocation.</p>
           <h3>Pitfalls attached to each module</h3>
           <p>Every module lists how its number fails. Pressure half-time is invalid for about 72 hours after balloon mitral valvuloplasty, and significant aortic regurgitation falsely shortens it. LVOT diameter is squared, so a 1 mm error shifts stroke volume ~10%. Right atrial pressure comes from IVC size and collapse together, never size alone: 3 mmHg small and collapsing, 15 mmHg dilated and non-collapsing, 8 mmHg when discordant.</p>
+          <!-- <shared:cqf-link v1> -->
+<!-- GENERATED FROM shared/cqf-link.json BY scripts/sync-shared.mjs — DO NOT EDIT HERE. -->
+<p class="cqf-link" style="margin-top:1em">A board-style question on this topic, from our friends at CardioQFlow: <a href="https://cardioqflow.com/questions/paradoxical-low-flow-low-gradient-aortic-stenosis/" style="color:inherit;text-decoration:underline">Paradoxical low-flow, low-gradient aortic stenosis</a>.</p>
+<!-- </shared:cqf-link> -->
         </div>
       </details>
   </main>
@@ -10055,8 +10059,11 @@ function drawPASP(p, t) {
   ctx.fillStyle = VZ('bg');
   ctx.fillRect(sx, sy, sw, sh);
 
-  // Title strip
-  lblTitle('TR jet CW envelope', sx + sw / 2, sy + 14);
+  // Title strip. On a phone (the figure is ~330 px wide) the title, the Vmax caliper and the IVC panel's title ran into
+  // each other on one line; there the title goes up-left (clear of the 0 tick) and the caliper right, both shortened.
+  const narrow = W < 560;
+  if (narrow) lblTitle('TR jet (CW)', sx + 6, sy + 1, 'left');
+  else lblTitle('TR jet CW envelope', sx + sw / 2, sy + 14);
 
   // 0 baseline
   const baseline = sy + 22;
@@ -10130,7 +10137,8 @@ function drawPASP(p, t) {
   ctx.fillStyle = VZ('accent');
   ctx.beginPath(); ctx.arc(peakX, peakY, 4, 0, Math.PI * 2); ctx.fill();
   // Label — placed in the safe margin BETWEEN baseline and ECG (above baseline)
-  lblCaliper('TR Vmax = ' + peakV.toFixed(2) + ' m/s', lastBx + beatW * 0.50, baseline - 6);
+  if (narrow) lblCaliper('Vmax ' + peakV.toFixed(2) + ' m/s', sx + sw - 4, baseline - 6, 'right');
+  else lblCaliper('TR Vmax = ' + peakV.toFixed(2) + ' m/s', lastBx + beatW * 0.50, baseline - 6);
 
   // ────────── IVC sketch (right) ──────────
   const ix = splitX + 8;
@@ -14102,7 +14110,7 @@ const plain = (html) => String(html).replace(/<[^>]*>/g, '');
 var cmViewed = false;   // analytics: first selectModule is the arrival (via: load); later hash routes are 'hash', buttons 'click'
 function selectModule(id, fromHash) {
   if (!MODULES[id]) id = 'pasp';
-  cmTrack('module_view', { module_id: id, via: fromHash ? (cmViewed ? 'hash' : 'load') : 'click' }); cmViewed = true;
+  cmTrack('module_view', { module_id: id, via: fromHash ? (cmViewed ? 'hash' : 'load') : (window.cmVia || 'click') }); cmViewed = true;   // cmVia: the module picker's next / prev / related
   activeModule = id;
   document.querySelectorAll('.module-btn').forEach(b => {
     const on = b.dataset.module === id;
@@ -14515,6 +14523,137 @@ window.addEventListener('hashchange', () => {
 })();
 selectModule(moduleFromHash() || 'pasp', true);
 
+</script>
+<script>
+// <shared:module-picker v1>
+// GENERATED FROM shared/module-picker.js BY scripts/sync-shared.mjs — DO NOT EDIT HERE.
+// Edit that file, then run: node scripts/sync-shared.mjs --write
+// CathMath module picker — the two sidebar tools (Echo Calc, Intracoronary). Inlined by scripts/sync-shared.mjs between
+// <shared:module-picker> markers, in its own <script> after the page's boot code; edit this file, then run
+// node scripts/sync-shared.mjs --write.
+//
+// Phones (<= 800 px, where the sidebar stacks above the module): the module list used to sit in a 38vh box that scrolled
+// on its own; a phone showed 4 of Echo Calc's 44 modules, and 7 in 10 phone visitors never opened a second one (GA4,
+// 2026-12-05). Now one button names the module and opens the whole list in the page; a pick closes it and goes to the
+// module. Every width: the end of each module offers the previous and next module and the rest of its group (GA4
+// module_view via: next / prev / related). Saro, 2026-12-05: "let's fix echo call and the phone experience".
+// Wrapped so it can never break a tool: on any failure the page is exactly as it was.
+(function () {
+  try {
+    var aside = document.querySelector('aside.left'), list = document.getElementById('moduleList');
+    var pane = document.getElementById('modulePane'), title = document.getElementById('modTitle');
+    if (!aside || !list || !pane || !title || typeof selectModule !== 'function' || typeof MODULE_GROUPS === 'undefined') return;
+    var PHONE = window.matchMedia('(max-width: 800px)');
+    var plain = function (html) { return String(html).replace(/<sub>(.*?)<\/sub>/g, '$1').replace(/<sup>(.*?)<\/sup>/g, '$1').replace(/<[^>]*>/g, ''); };
+    var ids = [];
+    MODULE_GROUPS.forEach(function (g) { g.modules.forEach(function (id) { if (MODULES[id]) ids.push(id); }); });
+    var groupOf = function (id) { for (var i = 0; i < MODULE_GROUPS.length; i++) if (MODULE_GROUPS[i].modules.indexOf(id) >= 0) return MODULE_GROUPS[i]; return null; };
+
+    var st = document.createElement('style');
+    st.textContent = [
+      '#modPicker{display:none}',
+      '@media (max-width:800px){',
+      'aside.left{max-height:none;overflow:visible;padding:12px 16px}',
+      'aside.left .sidebar-header{margin-bottom:10px;padding-bottom:10px}',
+      '#modPicker{display:block}',
+      'aside.left:not(.mp-open) #moduleList{display:none}',
+      'aside.left.mp-open #moduleList{margin-top:8px}',
+      '#moduleList .module-btn{padding:10px}',
+      '}',
+      '#modPickerBtn{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--border,#2a3340);border-radius:8px;',
+      'background:var(--panel-bg-2,var(--bg,#0f1722));color:var(--text,#d8dce4);font:inherit;text-align:left;cursor:pointer}',
+      '#modPickerBtn .mp-text{flex:1;min-width:0}',
+      '#modPickerBtn .mp-k{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted,#8b95a7)}',
+      '#modPickerBtn .mp-name{display:block;font-size:14px;font-weight:700;line-height:1.3;margin-top:2px}',
+      '#modPickerBtn .mp-all{flex:none;font-size:12.5px;font-weight:700;color:var(--accent,#4a90d9);white-space:nowrap}',
+      '#modTitle:focus:not(:focus-visible){outline:none}',
+      '#modNext{margin:28px 0 8px;padding-top:18px;border-top:1px solid var(--border,#2a3340)}',
+      '#modNext .mn-row{display:flex;gap:10px;flex-wrap:wrap}',
+      '#modNext .mn-btn{flex:1 1 220px;min-width:0;padding:10px 14px;border:1px solid var(--border,#2a3340);border-radius:8px;background:var(--panel-bg,transparent);',
+      'color:var(--text,#d8dce4);font:inherit;font-size:13px;font-weight:600;line-height:1.35;text-align:left;cursor:pointer}',
+      '#modNext .mn-btn small{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted,#8b95a7);margin-bottom:2px}',
+      '#modNext .mn-btn.mn-next{text-align:right;border-color:var(--accent,#4a90d9)}',
+      '#modNext .mn-btn:hover,#modNext .mn-chip:hover{border-color:var(--accent,#4a90d9)}',
+      '#modNext .mn-group{margin:16px 0 8px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted,#8b95a7)}',
+      '#modNext .mn-chips{display:flex;flex-wrap:wrap;gap:6px}',
+      '#modNext .mn-chip{padding:6px 10px;border:1px solid var(--border,#2a3340);border-radius:999px;background:transparent;color:var(--text,#d8dce4);',
+      'font:inherit;font-size:12.5px;font-weight:600;line-height:1.3;text-align:left;cursor:pointer;max-width:100%}'
+    ].join('');
+    document.head.appendChild(st);
+
+    // the phone button, above the list it opens
+    var picker = document.createElement('div');
+    picker.id = 'modPicker';
+    picker.innerHTML = '<button type="button" id="modPickerBtn" aria-expanded="false" aria-controls="moduleList">' +
+      '<span class="mp-text"><span class="mp-k"></span><span class="mp-name"></span></span><span class="mp-all"></span></button>';
+    list.parentNode.insertBefore(picker, list);
+    var btn = picker.firstChild;
+    var setOpen = function (open) {
+      aside.classList.toggle('mp-open', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.querySelector('.mp-all').textContent = open ? 'Close ▴' : 'All ' + ids.length + ' ▾';
+    };
+    btn.addEventListener('click', function () { setOpen(!aside.classList.contains('mp-open')); });
+    // a list opened on a phone and left open while the window is wide would come back open after a rotation
+    var closeIt = function () { setOpen(false); };
+    PHONE.addEventListener ? PHONE.addEventListener('change', closeIt) : PHONE.addListener(closeIt);
+
+    // after a pick, the module's title at the top (below the sticky nav), and focus on it: the control that was picked
+    // is hidden or rebuilt, which would drop a keyboard or screen-reader user back at the top of the page
+    title.setAttribute('tabindex', '-1');
+    var go = function () {
+      var nav = document.querySelector('.site-nav');
+      var navH = nav && /sticky|fixed/.test(getComputedStyle(nav).position) ? nav.getBoundingClientRect().height : 0;
+      title.style.scrollMarginTop = Math.round(navH + 10) + 'px';
+      title.scrollIntoView({ block: 'start' });
+      try { title.focus({ preventScroll: true }); } catch (e) { /* focus is a courtesy */ }
+    };
+    list.addEventListener('click', function (e) {
+      if (!e.target.closest('.module-btn') || !aside.classList.contains('mp-open')) return;
+      setOpen(false);
+      if (PHONE.matches) go();
+    });
+
+    // the end of every module: previous / next, then the rest of its group
+    var nav = document.createElement('nav');
+    nav.id = 'modNext';
+    nav.setAttribute('aria-label', 'More modules');
+    pane.appendChild(nav);
+    nav.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var id = b.dataset.next || b.dataset.prev || b.dataset.module; if (!id) return;
+      window.cmVia = b.dataset.next ? 'next' : b.dataset.prev ? 'prev' : 'related';
+      try { selectModule(id); } finally { window.cmVia = null; }
+      go();
+    });
+    var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+
+    var sync = function () {
+      var id = activeModule, k = ids.indexOf(id);
+      btn.querySelector('.mp-k').textContent = 'Module ' + (k + 1) + ' of ' + ids.length;
+      btn.querySelector('.mp-name').textContent = plain(MODULES[id] ? MODULES[id].title : '');
+      setOpen(aside.classList.contains('mp-open'));
+      var prev = k > 0 ? ids[k - 1] : null, next = k >= 0 && k < ids.length - 1 ? ids[k + 1] : null;
+      var g = groupOf(id), sibs = g ? g.modules.filter(function (m) { return m !== id && MODULES[m]; }) : [];
+      var h = '<div class="mn-row">';
+      if (prev) h += '<button type="button" class="mn-btn" data-prev="' + prev + '"><small>← Previous</small>' + esc(plain(MODULES[prev].title)) + '</button>';
+      if (next) h += '<button type="button" class="mn-btn mn-next" data-next="' + next + '"><small>Next →</small>' + esc(plain(MODULES[next].title)) + '</button>';
+      h += '</div>';
+      if (sibs.length) {
+        h += '<div class="mn-group">More in ' + esc(g.name) + '</div><div class="mn-chips">';
+        sibs.forEach(function (m) { h += '<button type="button" class="mn-chip" data-module="' + m + '">' + esc(plain(MODULES[m].title)) + '</button>'; });
+        h += '</div>';
+      }
+      nav.innerHTML = h;
+    };
+
+    // every route into a module (sidebar, cross-link button, Back/Forward, the picker) goes through selectModule
+    var orig = selectModule;
+    selectModule = function () { var r = orig.apply(this, arguments); try { sync(); } catch (e) { /* the module still opened */ } return r; };
+    sync();
+  } catch (e) { /* never break the tool */ }
+})();
+// </shared:module-picker>
 </script>
 <script>
 // <shared:test-yourself v1>
