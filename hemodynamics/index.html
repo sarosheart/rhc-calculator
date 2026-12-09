@@ -1428,16 +1428,32 @@ function generateAoHOCM(beat, p) {
   return p.DBP;
 }
 
-// LV with intraventricular gradient for HOCM
-function generateLVHOCM(beat, p) {
-  const baseP = generateLV(beat, p);
-  // Add mid-systolic pressure bump from dynamic obstruction
-  if (beat > 0.08 && beat < 0.28) {
-    const t = (beat - 0.08) / 0.20;
-    const gradientBump = (p.gradient || 30) * Math.sin(t * Math.PI) * 0.6;
-    return baseP + gradientBump;
+// LV with intraventricular gradient for HOCM. `ao` is the paired generateAoHOCM parameter set.
+// This used to be the plain LV (peak LVSP at 0.12) plus a mid-systolic bump, so the LV already stood
+// ~65 mmHg above the aorta at the top of the spike and peaked early: the shape of FIXED aortic
+// stenosis, under the lesson's own "Spike: initial rapid upstroke (before SAM causes obstruction)".
+// In dynamic LVOT obstruction early ejection is unobstructed: the LV rides the aortic spike, climbs to
+// a late peak while SAM narrows the outflow and the aorta dips, and meets the aorta again at valve
+// closure. The late peak is LVSP + 0.6 x gradient, the level the teaching panel's "LVOT gradient ≈"
+// already reads against the aortic SBP, so that number now matches what is drawn.
+const HOCM_SPIKE_END = 0.10;   // = generateAoHOCM's spikeEnd
+const HOCM_LV_PEAK = 0.21;     // late peak, at the dome
+function generateLVHOCM(beat, p, ao) {
+  const A = (b) => generateAoHOCM(b, ao);
+  const peak = p.LVSP + 0.6 * (p.gradient || 30);
+  if (beat < AV_OPEN) return generateLV(beat, { ...p, avOpen: ao.DBP });                 // isovolumic, to aortic diastolic
+  if (beat < HOCM_SPIKE_END) {                                                           // with the spike, a hair above it
+    return A(beat) + 1.5 * Math.sin(Math.PI * (beat - AV_OPEN) / (HOCM_SPIKE_END - AV_OPEN));
   }
-  return baseP;
+  if (beat < HOCM_LV_PEAK) {                                                             // obstruction: the LV climbs on
+    const a0 = A(HOCM_SPIKE_END);
+    return a0 + (peak - a0) * Math.sin(Math.PI / 2 * (beat - HOCM_SPIKE_END) / (HOCM_LV_PEAK - HOCM_SPIKE_END));
+  }
+  if (beat < AV_CLOSE) {                                                                 // falls to meet the aorta at closure
+    const c = A(AV_CLOSE), k = (beat - HOCM_LV_PEAK) / (AV_CLOSE - HOCM_LV_PEAK);
+    return Math.max(A(beat), c + (peak - c) * Math.cos(Math.PI / 2 * k) ** 2);
+  }
+  return generateLV(beat, { ...p, dome: 1, avClose: A(AV_CLOSE) });                    // relaxation from the closure level
 }
 
 // ECG landmarks in MILLISECONDS, not in fractions of the cycle. Held as fractions, the drawn
@@ -2282,7 +2298,7 @@ const LESSONS = {
       const isPost = pvcState === 'post';
       const { ao, lv } = isPost ? getHOCMPostPVCParams() : getHOCMParams();
       return [
-        { id: 'lv', label: 'LV', color: 'var(--clr-lv)',  gen: (b) => generateLVHOCM(b, lv) },
+        { id: 'lv', label: 'LV', color: 'var(--clr-lv)',  gen: (b) => generateLVHOCM(b, lv, ao) },
         { id: 'ao', label: 'Ao', color: '#ffa726',          gen: (b) => generateAoHOCM(b, ao) },
       ];
     },
@@ -2291,7 +2307,7 @@ const LESSONS = {
     },
     gradient: function(beat, gp) {
       const { ao, lv } = gp || (pvcState === 'post' ? getHOCMPostPVCParams() : getHOCMParams());
-      const lvP = generateLVHOCM(beat, lv);
+      const lvP = generateLVHOCM(beat, lv, ao);
       const aoP = generateAoHOCM(beat, ao);
       if (beat > AV_OPEN && beat < AV_CLOSE && lvP > aoP) return { top: aoP, bottom: lvP };
       return null;
